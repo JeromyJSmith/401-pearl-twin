@@ -25,7 +25,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const status = document.getElementById('status');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -34,17 +34,80 @@ renderer.toneMappingExposure = 0.95;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xe8ecef);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.025, 300);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
 
-scene.add(new THREE.HemisphereLight(0xfffaf0, 0xb8c0c8, 1.1));
-const sun = new THREE.DirectionalLight(0xfff3e0, 1.2);
-sun.position.set(18, 28, 20);
-scene.add(sun);
+const skyLight = new THREE.HemisphereLight();
+const sun = new THREE.DirectionalLight();
+scene.add(skyLight, sun);
+
+const lighting = new Map([
+  ['dawn', {
+    sky: 'linear-gradient(#aebfd6, #f5d9c4)', fill: 0xdce6ff, ground: 0xb7a9a0, ambient: 0.89,
+    sunlight: 0xffdfb6, sunStrength: 0.93, sunPosition: [24, 10, -8],
+    exposure: 0.97, entryGlow: 0.09, porchGlow: 0.05, entryLight: 0.45,
+  }],
+  ['day', {
+    sky: '#e8ecef', fill: 0xfffaf0, ground: 0xb8c0c8, ambient: 1.1,
+    sunlight: 0xfff3e0, sunStrength: 1.2, sunPosition: [18, 28, 20],
+    exposure: 0.95, entryGlow: 0.02, porchGlow: 0, entryLight: 0,
+  }],
+  ['dusk', {
+    sky: 'linear-gradient(#566a89, #9295a8 65%, #bfaaa6)', fill: 0xb8c9eb, ground: 0xa5a4b0, ambient: 0.84,
+    sunlight: 0xffd4a9, sunStrength: 0.36, sunPosition: [-22, 9, 13],
+    exposure: 1.02, entryGlow: 0.20, porchGlow: 0.12, entryLight: 1.35,
+  }],
+]);
+const timeKeys = new Map([['Digit1', 'dawn'], ['Digit2', 'day'], ['Digit3', 'dusk']]);
+const query = new URLSearchParams(window.location.search);
+const entryLamps = [];
+const entryDiffusers = new Set();
+const porchDiffusers = new Set();
+let time = lighting.has(query.get('time')) ? query.get('time') : 'day';
+
+function setTime(nextTime) {
+  time = nextTime;
+  const preset = lighting.get(time);
+  document.body.style.background = preset.sky;
+  skyLight.color.setHex(preset.fill);
+  skyLight.groundColor.setHex(preset.ground);
+  skyLight.intensity = preset.ambient;
+  sun.color.setHex(preset.sunlight);
+  sun.intensity = preset.sunStrength;
+  sun.position.set(...preset.sunPosition);
+  renderer.toneMappingExposure = preset.exposure;
+  for (const material of entryDiffusers) material.emissiveIntensity = preset.entryGlow;
+  for (const material of porchDiffusers) material.emissiveIntensity = preset.porchGlow;
+  for (const lamp of entryLamps) {
+    lamp.intensity = preset.entryLight;
+    lamp.visible = preset.entryLight > 0;
+  }
+}
+
+function addEntryLighting(root) {
+  for (const name of ['item_401exteriorlight0', 'item_401exteriorlight1']) {
+    const fixture = root.getObjectByName(name);
+    if (!fixture) continue;
+    const lamp = new THREE.SpotLight(0xffcb91, 0, 2.4, 0.72, 0.85);
+    fixture.add(lamp, lamp.target);
+    lamp.position.set(0, 0.13, 0.20);
+    lamp.target.position.set(0, -1.05, -0.01);
+    entryLamps.push(lamp);
+  }
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    for (const material of [object.material].flat()) {
+      if (material.name === 'warm opal diffuser') entryDiffusers.add(material);
+      else if (material.name === 'slot_opal') porchDiffusers.add(material);
+    }
+  });
+  setTime(time);
+}
+
+setTime(time);
 
 const canvas = renderer.domElement;
 const keys = new Set();
@@ -62,6 +125,7 @@ let drag = null;
 
 new GLTFLoader().load('./401-pearl-v261.glb', ({ scene: root }) => {
   scene.add(root);
+  addEntryLighting(root);
   root.updateMatrixWorld(true);
   const house = root.getObjectByName('building_alpkbxf27g9bod5o');
   const adu = root.getObjectByName('building_401northadu2026');
@@ -72,7 +136,7 @@ new GLTFLoader().load('./401-pearl-v261.glb', ({ scene: root }) => {
   const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
   const fit = size.length() / (2 * Math.sin(Math.atan(Math.tan(halfFov) * Math.min(1, camera.aspect))));
   camera.position.copy(center).addScaledVector(new THREE.Vector3(0.78, 0.43, 1).normalize(), fit * 0.83);
-  if (new URLSearchParams(window.location.search).get('view') === 'entry') {
+  if (query.get('view') === 'entry') {
     controls.target.set(0, 1.7, 6.55);
     camera.position.set(0, 1.75, 12.65);
   }
@@ -107,6 +171,11 @@ function toggleWalk() {
 
 window.addEventListener('keydown', (event) => {
   if (!ready || event.ctrlKey || event.metaKey || event.altKey) return;
+  const nextTime = timeKeys.get(event.code);
+  if (nextTime && !event.repeat) {
+    setTime(nextTime);
+    return;
+  }
   if ((event.code === 'KeyF' || (walking && event.code === 'Escape')) && !event.repeat) {
     event.preventDefault();
     toggleWalk();
