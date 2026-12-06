@@ -21,14 +21,9 @@
 <div id="roll" aria-hidden="true"><i></i></div>
 
 <div id="loader" role="status" aria-live="polite">
-  <div class="mono place">401 Pearl St · Boulder, Colorado · 2026</div>
-  <div class="story">
-    <p class="line">Flown by drone.</p>
-    <p class="line">Traced from LiDAR.</p>
-    <p class="line">Drawn as one model.</p>
-  </div>
-  <div class="mono bar"><span>Drawing</span><i><b id="loadbar"></b></i><span id="loadpct">0%</span></div>
-  <div class="mono wip">Work in progress · <span id="ldBuild">model</span></div>
+  <div class="mono place">401 Pearl St · Boulder, Colorado</div>
+  <div class="mono bar"><span>Loading</span><i><b id="loadbar"></b></i><span id="loadpct">0%</span></div>
+  <div class="mono wip" hidden><span id="ldBuild">model</span></div>
 </div>
 
 <header class="top">
@@ -40,16 +35,8 @@
   </div>
 </header>
 
-<section class="hero" id="hero">
-  <p class="mono kicker">MARPA · 401 Pearl St, Boulder · Sheet A-101</p>
-  <h1 class="stencil">Two flats,<br>one house,<br>drawn from <em>the scan.</em></h1>
-  <p class="lede">A two-apartment house on Pearl Street, measured by drone and LiDAR and rebuilt as one model. The plan below is that model, cut at 1.2&nbsp;m. Scroll, and walk into the drawing.</p>
-  <div class="hint mono">Scroll to raise the walls</div>
-  <table class="titleblock mono" aria-label="Title block">
-    <tr><td><small>Project</small>401 Pearl St</td><td><small>Drawing</small>Main level plan</td></tr>
-    <tr><td><small>Cut</small>1.20 m above floor</td><td><small>Build</small><span id="tbModel">—</span></td></tr>
-    <tr><td><small>Rooms</small><span id="tbRooms">—</span></td><td><small>Built at</small><span id="tbTime">—</span></td></tr>
-  </table>
+<section class="hero" id="hero" hidden>
+  <span id="tbModel"></span><span id="tbRooms"></span><span id="tbTime"></span>
 </section>
 
 <section class="chapter" id="chapter" aria-live="polite">
